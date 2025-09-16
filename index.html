@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tukar Faktur Uploader</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/fuzzysort@2.0.4/fuzzysort.js"></script>
+    <style>
+        body {
+            display: grid;
+            grid-template-areas: "sidebar main right-sidebar";
+            grid-template-columns: 280px 1fr 280px; /* Added a third column */
+            min-height: 100vh;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            margin: 0;
+            padding: 0;
+            gap: 1px; /* To prevent gaps between sections */
+            background-color: #f4f7f9;
+        }
+
+        #sidebar {
+            grid-area: sidebar;
+            background-color: #fff;
+            border-right: 1px solid #e0e0e0;
+            display: flex;
+            flex-direction: column;
+            padding: 10px;
+            overflow-y: auto;
+            position: sticky;
+            top: 0;
+            height: 100vh;
+        }
+
+        #right-sidebar {
+            grid-area: right-sidebar;
+            background-color: #fff;
+            border-left: 1px solid #e0e0e0;
+            display: flex;
+            flex-direction: column;
+            padding: 20px;
+            overflow-y: auto;
+            position: sticky;
+            top: 0;
+            height: 100vh;
+        }
+
+        #content {
+            grid-area: main;
+            display: flex;
+            flex-direction: column;
+            padding: 20px;
+            background-color: #f4f7f9;
+        }
+
+        .search-container {
+            position: relative;
+            margin-bottom: 20px;
+        }
+
+        #search {
+            width: 100%;
+            padding: 10px 15px 10px 40px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            font-size: 16px;
+            background-color: #f2f2f2;
+            transition: all 0.3s;
+        }
+
+        #search:focus {
+            border-color: #0d6efd;
+            box-shadow: 0 0 5px rgba(13, 110, 253, 0.2);
+            outline: none;
+        }
+
+        .search-container .bi-search {
+            position: absolute;
+            left: 15px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: #aaa;
+            font-size: 1.2rem;
+        }
+
+        #file-list {
+            list-style-type: none;
+            padding: 0;
+            flex-grow: 1;
+            margin: 0;
+            border-top: 1px solid #ddd;
+            padding-top: 10px;
+        }
+
+        .list-group-item {
+            cursor: pointer;
+            padding: 15px;
+            border-radius: 8px !important;
+            margin-bottom: 10px;
+            background-color: #fff;
+            transition: all 0.2s ease-in-out;
+            position: relative;
+            overflow: hidden;
+            border: 1px solid #e0e0e0;
+        }
+
+        .list-group-item:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+        }
+
+        .list-group-item.active { background-color: #e6f0ff; border-color: #0d6efd; }
+        .file-info {
+            display: flex;
+            align-items: center;
+        }
+
+        .file-name {
+            font-weight: 500;
+            color: #333;
+            flex-grow: 1;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            margin-right: 10px;
+        }
+
+        .status-badge {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            margin-right: 10px;
+        }
+
+        .status-badge.bg-success { background-color: #28a745; }
+        .status-badge.bg-warning { background-color: #ffc107; }
+
+        .dropzone {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            height: 200px;
+            border: 2px dashed #b0bec5;
+            border-radius: 12px;
+            text-align: center;
+            color: #78909c;
+            transition: all 0.3s ease;
+            cursor: pointer;
+            margin-top: 30vh;
+            border:none;
+        }
+
+        .dropzone.dragover {
+            border-color: #0d6efd;
+            background-color: #eef5ff;
+            color: #0d6efd;
+        }
+
+        .dropzone i {
+            font-size: 6.3rem;
+            margin-bottom: 15px;
+        }
+
+        #uploaded-files-list {
+            margin-top: 20px;
+        }
+
+        .file-item {
+            background-color: #e9ecef;
+            border: 1px solid #dee2e6;
+            border-radius: 8px;
+            padding: 12px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+
+        .file-item .file-name {
+            font-weight: 400;
+        }
+
+        .remove-btn {
+            color: #dc3545;
+            cursor: pointer;
+            font-size: 1.2rem;
+            transition: color 0.2s;
+        }
+
+        .remove-btn:hover {
+            color: #c82333;
+        }
+
+        #upload-btn-floating {
+            position: fixed;
+            bottom: 30px;
+            right: 30px;
+            z-index: 1000;
+            transition: transform 0.3s ease-in-out;
+        }
+
+        #upload-btn-floating .btn {
+            width: 60px;
+            height: 60px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 2rem;
+        }
+
+        #detail-container {
+            margin-top: 20px;
+        }
+
+        #detail-title h4 {
+            font-weight: 600;
+            color: #333;
+            margin-bottom: 15px;
+            text-transform: uppercase;
+        }
+
+        #detail-content table {
+            background-color: #fff;
+            border-radius: 8px;
+            overflow: hidden;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+        }
+
+        #detail-content thead {
+            background-color: #0d6efd;
+            color: #fff;
+            height: 70px;
+            width: 100%;
+            top: 0;
+            position: sticky;
+        }
+
+        #detail-content th {
+            font-weight: 600;
+            text-transform: capitalize;
+            padding: 15px;
+        }
+
+        #detail-content td {
+            padding: 15px;
+            border-top: 1px solid #e9ecef;
+        }
+        
+        @media (max-width: 992px) {
+            body {
+                grid-template-columns: 1fr;
+                grid-template-areas: "main";
+            }
+
+            #sidebar, #right-sidebar {
+                position: fixed;
+                top: 0;
+                bottom: 0;
+                width: 80%;
+                z-index: 1001;
+                transform: translateX(-100%);
+            }
+
+            #sidebar.open {
+                transform: translateX(0);
+            }
+
+            #right-sidebar {
+                left: unset;
+                right: 0;
+            }
+
+            #content {
+                width: 100%;
+                margin-left: 0;
+            }
+
+            header {
+                display: block;
+            }
+
+            .main-overlay {
+                position: fixed;
+                top: 0;
+                left: 0;
+                right: 0;
+                bottom: 0;
+                background-color: rgba(0, 0, 0, 0.5);
+                z-index: 1000;
+                display: none;
+            }
+        }
+    </style>
+</head>
+<body onload="fetchFiles()" ondragover="event.preventDefault(); document.getElementById('right-sidebar').classList.add('dragover')" ondragleave="document.getElementById('right-sidebar').classList.remove('dragover')" ondrop="handleFileDrop(event)">
+    <header class="d-lg-none">
+        <nav class="navbar navbar-light bg-light shadow-sm">
+            <div class="container-fluid">
+                <button class="navbar-toggler" type="button" onclick="document.getElementById('sidebar').classList.add('open'); document.getElementById('main-overlay').style.display = 'block';">
+                    <span class="navbar-toggler-icon"></span>
+                </button>
+                <a class="navbar-brand me-auto" href="#">Tukar Faktur</a>
+                <button class="navbar-toggler" type="button" onclick="document.getElementById('right-sidebar').classList.add('open'); document.getElementById('main-overlay').style.display = 'block';">
+                    <i class="bi bi-cloud-arrow-up"></i>
+                </button>
+            </div>
+        </nav>
+    </header>
+
+    <div id="sidebar">
+        <div class="search-container">
+            <i class="bi bi-search"></i>
+            <input id="search" type="search" placeholder="Search files..." onkeyup="filterFiles(event)">
+        </div>
+        <ul id="file-list"></ul>
+    </div>
+
+    <div id="content">
+        <div id="main-overlay" class="d-lg-none" onclick="document.getElementById('sidebar').classList.remove('open'); document.getElementById('right-sidebar').classList.remove('open'); this.style.display = 'none';"></div>
+        <div id="detail-container">
+            <div id="detail-title"></div>
+            <div id="detail-content" class="table-responsive" style="overflow: unset;"></div>
+        </div>
+    </div>
+
+    <div id="right-sidebar">
+        <div class="card p-4 dropzone" onclick="document.getElementById('file-input').click()">
+            <i class="bi bi-cloud-arrow-up"></i>
+            <h5>Drop Excel Files Here</h5>
+            <p class="text-secondary" style="font-size:10px;">or click to select files (.xls, .xlsx)</p>
+        </div>
+        <div id="uploaded-files-list" class="mt-3 d-none">
+            <h4 class="text-primary">Files to Upload</h4>
+        </div>
+        <div id="upload-btn-floating">
+            <button class="btn btn-primary rounded-circle shadow-lg" onclick="uploadFiles()">
+                <i class="bi bi-cloud-arrow-up-fill"></i>
+            </button>
+        </div>
+    </div>
+
+    <input type="file" id="file-input" accept=".xls,.xlsx" multiple style="display: none;" onchange="handleFileSelect(event)">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        let API_BASE = 'http://192.168.60.19:31610';
+        let allFiles = [];
+        let uploadedFiles = [];
+        let page = 1;
+        let loading = false;
+        let lastScrollTop = 0;
+
+        let handleFileDrop = (e) => {
+            e.preventDefault();
+            document.getElementById('right-sidebar').classList.remove('dragover');
+            handleFiles(e.dataTransfer.files);
+        };
+
+        let handleFileSelect = (e) => handleFiles(e.target.files);
+
+        let handleFiles = (files) => {
+            uploadedFiles = [...uploadedFiles, ...Array.from(files)];
+            renderUploadedFiles();
+            document.getElementById('upload-btn-floating').classList.remove('d-none');
+            document.getElementById('uploaded-files-list').classList.remove('d-none');
+            document.querySelector('.dropzone').classList.add('d-none');
+            document.getElementById('detail-container').classList.add('d-none');
+        };
+
+        let renderUploadedFiles = () => {
+            let list = document.getElementById('uploaded-files-list');
+            list.innerHTML = `<h4 class="text-primary">Files to Upload</h4>`;
+            uploadedFiles.forEach((file, index) => {
+                let item = document.createElement('div');
+                item.className = 'file-item';
+                item.innerHTML = `<span class="file-name">${file.name}</span><i class="bi bi-x-circle-fill remove-btn" onclick="removeFile(${index})"></i>`;
+                list.appendChild(item);
+            });
+        };
+
+        let removeFile = (index) => {
+            uploadedFiles.splice(index, 1);
+            renderUploadedFiles();
+            if (uploadedFiles.length === 0) {
+                document.getElementById('upload-btn-floating').classList.add('d-none');
+                document.getElementById('uploaded-files-list').classList.add('d-none');
+                document.querySelector('.dropzone').classList.remove('d-none');
+            }
+        };
+
+        let uploadFiles = async () => {
+            if (uploadedFiles.length === 0) {
+                alert('No files to upload');
+                return;
+            }
+
+            let formData = new FormData();
+            let processedData = [];
+
+            for (let file of uploadedFiles) {
+                try {
+                    let data = await readExcelFile(file);
+                    if (data.length === 0) {
+                        alert(`File ${file.name} is empty. Skipping.`);
+                        continue;
+                    }
+
+                    let headers = Object.keys(data[0]);
+                    let hasTukarFakturColumns = headers.includes('U_IDU_TglTukarFaktur') && headers.includes('U_IDU_TukarFaktur') && headers.includes('U_IDU_NOTukarFaktur');
+
+                    let formattedData = hasTukarFakturColumns ? data.map(row => ({
+                        DocNum: row['DocNum'],
+                        tanggal_tukarfaktur: row['U_IDU_TglTukarFaktur'],
+                        jenis_tukar_faktur: row['U_IDU_TukarFaktur'],
+                        no_tukar_faktur: row['U_IDU_NOTukarFaktur']
+                    })) : data.map(row => ({
+                        DocNum: row['DocNum'],
+                        U_FP: row['U_FP']
+                    }));
+                    
+                    processedData.push({
+                        fileName: file.name,
+                        data: formattedData
+                    });
+
+                    formData.append('excelFiles', file);
+                } catch (err) {
+                    alert(`Error processing file ${file.name}: ${err.message}`);
+                }
+            }
+
+            if (processedData.length === 0) {
+                alert('No valid data to upload.');
+                return;
+            }
+
+            formData.append('data', JSON.stringify(processedData));
+            try {
+                let res = await fetch(`${API_BASE}/uploadxls`, {
+                    method: 'POST',
+                    body: formData
+                });
+                let result = await res.json();
+                
+                if (result.status === 'success') {
+                    alert('Upload successful!');
+                    uploadedFiles = [];
+                    renderUploadedFiles();
+                    document.getElementById('upload-btn-floating').classList.add('d-none');
+                    document.getElementById('uploaded-files-list').classList.add('d-none');
+                    document.querySelector('.dropzone').classList.remove('d-none');
+                    fetchFiles(true);
+                    result.new_file ? showDetails(result.new_file) : null;
+                } else {
+                    alert('Upload failed: ' + result.message);
+                }
+            } catch (err) {
+                alert('Connection error.');
+            }
+        };
+
+        let readExcelFile = (file) => new Promise((resolve, reject) => {
+            let reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    let workbook = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
+                    let sheetName = workbook.SheetNames[0];
+                    let worksheet = workbook.Sheets[sheetName];
+                    let json = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
+
+                    if (json.length < 2) {
+                        return resolve([]);
+                    }
+
+                    let headers = json[0].map(h => h.trim());
+                    let rows = json.slice(1).map(row => {
+                        let obj = {};
+                        headers.forEach((header, i) => {
+                            if (header) {
+                                obj[header] = row[i];
+                            }
+                        });
+                        return obj;
+                    });
+                    resolve(rows);
+                } catch (err) {
+                    reject(new Error("Failed to read Excel file. Please ensure it's a valid format."));
+                }
+            };
+            reader.onerror = (e) => reject(new Error("File reading failed."));
+            reader.readAsArrayBuffer(file);
+        });
+
+        let fetchFiles = async (reset = false) => {
+            if (reset) {
+                allFiles = [];
+                page = 1;
+                document.getElementById('file-list').innerHTML = '';
+            }
+
+            loading = true;
+            try {
+                let res = await fetch(`${API_BASE}/listfiles?page=${page}`);
+                let data = await res.json();
+                if (data.status === 'success' && data.data.length > 0) {
+                    allFiles = [...allFiles, ...data.data];
+                    renderFileList(allFiles);
+                    page++;
+                }
+            } catch (err) {
+                alert('Failed to fetch file list.');
+            } finally {
+                loading = false;
+            }
+        };
+
+        let renderFileList = (files) => {
+            let list = document.getElementById('file-list');
+            list.innerHTML = '';
+            let fragment = document.createDocumentFragment();
+
+            files.forEach(file => {
+                let li = document.createElement('li');
+                let hasStatus = file.jo_status === 'Berhasil';
+                let statusClass = hasStatus ? 'bg-success' : 'bg-warning';
+                let truncatedName = file.nama_file.length > 150 ? file.nama_file.substring(0, 150) + '...' : file.nama_file;
+                
+                li.className = `list-group-item`;
+                li.setAttribute('data-filename', file.nama_file);
+                li.innerHTML = `
+                    <div class="file-info">
+                        <span class="status-badge ${statusClass}"></span>
+                        <span class="file-name">${truncatedName}</span>
+                    </div>
+                `;
+                li.onclick = () => showDetails(file.nama_file);
+                
+                fragment.appendChild(li);
+            });
+            list.appendChild(fragment);
+        };
+        
+        let showDetails = async (filename) => {
+            document.querySelectorAll('.list-group-item').forEach(item => {
+                item.classList.remove('active');
+            });
+
+            let activeItem = document.querySelector(`.list-group-item[data-filename='${filename}']`);
+            if (activeItem) {
+                activeItem.classList.add('active');
+            }
+
+            document.getElementById('uploaded-files-list').classList.add('d-none');
+            // document.querySelector('.dropzone').classList.add('d-none');
+            document.getElementById('upload-btn-floating').classList.add('d-none');
+            let detailContainer = document.getElementById('detail-container');
+            let detailTitle = document.getElementById('detail-title');
+            let detailContent = document.getElementById('detail-content');
+
+            detailContainer.classList.remove('d-none');
+
+            try {
+                let res = await fetch(`${API_BASE}/detailinv`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ filename })
+                });
+                let data = await res.json();
+
+                if (data.status === 'success' && data.data && data.data.length > 0) {
+                    let firstRow = data.data[0];
+                    let fileValue = firstRow['nama_file'];
+
+                    detailTitle.innerHTML = `<h4><span class="text-primary">${fileValue}</span></h4>`;
+                    
+                    let allKeys = Object.keys(firstRow);
+                    let validHeaders = allKeys.filter(h => h !== 'nama_file' && data.data.some(row => row[h] !== null));
+
+                    let formattedHeaders = validHeaders.map(h => `<th>${h.replace(/_/g, ' ')}</th>`).join('');
+
+                    let tableRows = data.data.map(row => {
+                        let rowData = validHeaders.map(h => {
+                            let value = row[h];
+                            return `<td>${value !== null ? value : ''}</td>`;
+                        }).join('');
+                        return `<tr>${rowData}</tr>`;
+                    }).join('');
+
+                    detailContent.innerHTML = `
+                        <table class="table table-striped table-hover" style="overflow: unset;">
+                            <thead>
+                                <tr>${formattedHeaders}</tr>
+                            </thead>
+                            <tbody>
+                                ${tableRows}
+                            </tbody>
+                        </table>
+                    `;
+                } else {
+                    detailTitle.innerHTML = `<h4>Details for <span class="text-primary">${filename}</span></h4>`;
+                    detailContent.innerHTML = `
+                        <div class="card p-4 text-center">
+                            <p>No data found.</p>
+                        </div>
+                    `;
+                }
+            } catch (err) {
+                alert('Failed to fetch details.');
+            }
+        };
+        
+        let filterFiles = (e) => {
+            let query = e.target.value;
+            let filtered = fuzzysort.go(query, allFiles, { key: 'nama_file' }).map(result => result.obj);
+            renderFileList(filtered.length > 0 ? filtered : allFiles);
+        };
+
+        let handleScroll = () => {
+            let list = document.getElementById('file-list');
+            if (list.scrollTop > lastScrollTop) {
+                let isAtBottom = list.scrollHeight - list.clientHeight <= list.scrollTop + 1;
+                if (isAtBottom && !loading) {
+                    fetchFiles();
+                }
+            }
+            lastScrollTop = list.scrollTop;
+        };
+
+        document.getElementById('file-list').onscroll = handleScroll;
+    </script>
+</body>
+</html>
